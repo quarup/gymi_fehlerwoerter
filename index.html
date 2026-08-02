@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gymi Fehlerwörter – Trainer</title>
+  <meta name="description" content="Rechtschreibtrainer für die häufigsten Fehlerwörter (Gymi-Vorbereitung, Schweizer Schreibweise) mit Lernkartei nach Leitner.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>✏️</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">✏️ Fehlerwörter-Trainer</div>
+    <nav>
+      <button type="button" data-nav="home" class="nav-btn active">Üben</button>
+      <button type="button" data-nav="stats" class="nav-btn">Statistik</button>
+    </nav>
+  </header>
+  <main id="view" aria-live="polite"></main>
+  <footer>
+    Wortliste: «Die häufigsten Fehlerwörter» (Gymivorbereitung Zürich, nach Caroline von St. Ange),
+    Schweizer Schreibweise. Lernmethode: Lernkartei nach Leitner.
+  </footer>
+  <script src="js/data_words.js"></script>
+  <script src="js/data_pairs.js"></script>
+  <script src="js/leitner.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
