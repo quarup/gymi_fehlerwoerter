@@ -23,6 +23,10 @@ Web-App ohne Anmeldung und ohne Server.
 - **Statistik** – Fortschritt, Fächerübersicht und die persönlich
   schwierigsten Wörter, die sich direkt gezielt üben lassen
   («nur meine Fehlerwörter»).
+- **Profile** – mehrere Kinder am selben Gerät: Die Profilleiste im Kopf der
+  Seite ist immer sichtbar, ein Klick auf einen Namen wechselt sofort, «+»
+  legt ein neues Profil an (ohne Passwörter). Umbenennen und Löschen in der
+  Statistik unter «Profil &amp; Daten».
 
 Der Fortschritt wird im Browser gespeichert (localStorage) und kann in der
 Statistik als Datei gesichert / auf ein anderes Gerät übertragen werden.

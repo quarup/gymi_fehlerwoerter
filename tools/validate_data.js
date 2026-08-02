@@ -103,6 +103,9 @@ for (const x of WORDS) {
   if (occ.length === 1 && occ[0] === 0) errors.push(`Zielwort am Satzanfang für «${x.w}»: ${s}`);
   if (s.length > 140) errors.push(`Satz zu lang (${s.length}) für «${x.w}»`);
   if (s.split(' ').length < 4) errors.push(`Satz zu kurz für «${x.w}»: ${s}`);
+  const e = x.e || '';
+  if (!e || typeof e !== 'string') errors.push(`Keine englische Übersetzung für «${x.w}»`);
+  if (e.length > 60) errors.push(`Übersetzung zu lang für «${x.w}»: ${e}`);
 }
 
 // --- Stolperpaare ---

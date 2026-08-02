@@ -2,18 +2,53 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'gymi_fehlerwoerter_v1';
+  var DATA_KEY_BASE = 'gymi_fehlerwoerter_v1';
+  var PROFILES_KEY = 'gymi_fehlerwoerter_profiles_v1';
+  var MAX_NAME_LEN = 14;
 
   var WORDS_BY_KEY = {};
   WORDS.forEach(function (x) { WORDS_BY_KEY[x.w] = x; });
   var PAIRS_BY_ID = {};
   PAIRS.forEach(function (p) { PAIRS_BY_ID[p.id] = p; });
 
-  // ---------- Speicher ----------
+  // ---------- Profile ----------
+
+  function loadProfilesMeta() {
+    try {
+      var p = JSON.parse(localStorage.getItem(PROFILES_KEY));
+      if (p && Array.isArray(p.profiles) && p.profiles.length &&
+          p.profiles.indexOf(p.active) >= 0) {
+        return p;
+      }
+    } catch (e) { /* defekt → neu anlegen */ }
+    return null;
+  }
+
+  function saveProfilesMeta() {
+    try { localStorage.setItem(PROFILES_KEY, JSON.stringify(profilesMeta)); } catch (e) {}
+  }
+
+  var profilesMeta = loadProfilesMeta();
+  if (!profilesMeta) {
+    profilesMeta = { profiles: ['Profil 1'], active: 'Profil 1' };
+    // Migration: Fortschritt aus der Zeit vor den Profilen übernehmen.
+    try {
+      var legacy = localStorage.getItem(DATA_KEY_BASE);
+      if (legacy !== null) {
+        localStorage.setItem(DATA_KEY_BASE + '::Profil 1', legacy);
+        localStorage.removeItem(DATA_KEY_BASE);
+      }
+    } catch (e) {}
+    saveProfilesMeta();
+  }
+
+  function dataKey(name) { return DATA_KEY_BASE + '::' + name; }
+
+  // ---------- Speicher (pro Profil) ----------
 
   function loadStore() {
     try {
-      var raw = localStorage.getItem(STORAGE_KEY);
+      var raw = localStorage.getItem(dataKey(profilesMeta.active));
       if (raw) {
         var st = JSON.parse(raw);
         if (st && typeof st === 'object') {
@@ -27,7 +62,7 @@
   var store = loadStore();
 
   function save() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (e) { /* z. B. privater Modus */ }
+    try { localStorage.setItem(dataKey(profilesMeta.active), JSON.stringify(store)); } catch (e) { /* z. B. privater Modus */ }
   }
 
   function wordState(w) { return store.words[w] || Leitner.newState(); }
@@ -156,11 +191,10 @@
   };
   tts.init();
 
-  // Diktat: Wort nennen, dann der ganze Satz (er enthält das Wort und füllt
-  // damit die Lücke). Keine Wiederholung am Schluss – das klang doppelt,
-  // wenn das Zielwort am Satzende steht.
+  // Diktat: nur der ganze Satz – er enthält das Zielwort und füllt damit die
+  // Lücke. Wer das Wort einzeln hören will, nimmt den Knopf «🔊 Wort».
   function speakCard(item) {
-    tts.speak(item.w + '. ' + item.s);
+    tts.speak(item.s);
   }
 
   // ---------- Startseite ----------
@@ -410,6 +444,7 @@
       '<p class="head">❌ Noch nicht richtig.</p>' +
       '<p>Deine Antwort: <span class="typed" lang="de">' + esc(typed) + '</span></p>' +
       '<span class="solution" lang="de">' + diffHtml(item.w, typed) + '</span>' +
+      (item.e ? '<p class="translation" lang="en">🇬🇧 ' + esc(item.e) + '</p>' : '') +
       (firstAttempt && prevBox > 1 ? '<span class="box-move">📦 Zurück in Fach 1</span><br>' : '') +
       '<p class="meta">Präg dir das Wort gut ein!</p>' +
       '<button type="button" class="primary" id="memorized">Gemerkt – jetzt aus dem Kopf schreiben</button>';
@@ -639,7 +674,7 @@
     var pct = Math.round((c.mastered / WORDS.length) * 100);
     view.innerHTML =
       '<section class="card">' +
-      '<h2>Dein Fortschritt</h2>' +
+      '<h2>Fortschritt von ' + esc(profilesMeta.active) + '</h2>' +
       '<div class="tiles">' +
       '<div class="tile"><div class="tile-num">' + c.mastered + '</div><div class="tile-label">gemeistert</div></div>' +
       '<div class="tile"><div class="tile-num">' + c.learning + '</div><div class="tile-label">in Übung</div></div>' +
@@ -685,13 +720,19 @@
       '</ul>' +
       '</section>' +
       '<section class="card">' +
-      '<h2>Daten</h2>' +
+      '<h2>Profil &amp; Daten</h2>' +
+      '<div class="controls">' +
+      '<input id="rename-input" class="profile-rename" value="' + esc(profilesMeta.active) + '" maxlength="' + MAX_NAME_LEN + '" aria-label="Profilname">' +
+      '<button type="button" class="ghost" id="rename">Umbenennen</button>' +
+      '<button type="button" class="danger" id="del-profile">Profil löschen</button>' +
+      '</div>' +
+      '<p class="profile-msg" id="profile-msg"></p>' +
       '<div class="controls">' +
       '<button type="button" class="ghost" id="export">Fortschritt als Datei sichern</button>' +
       '<label class="ghost file-label">Fortschritt laden<input type="file" id="import" accept=".json,application/json"></label>' +
-      '<button type="button" class="danger" id="reset">Alles zurücksetzen</button>' +
+      '<button type="button" class="danger" id="reset">Fortschritt zurücksetzen</button>' +
       '</div>' +
-      '<p class="meta">Der Fortschritt wird nur in diesem Browser gespeichert.</p>' +
+      '<p class="meta">Der Fortschritt wird pro Profil und nur in diesem Browser gespeichert.</p>' +
       '</section>';
     var trainBtn = document.getElementById('train-hardest');
     if (trainBtn) {
@@ -700,11 +741,37 @@
         startWordSession(15, true);
       });
     }
+    var renameBtn = document.getElementById('rename');
+    var renameInput = document.getElementById('rename-input');
+    renameBtn.addEventListener('click', function () {
+      var msg = document.getElementById('profile-msg');
+      msg.textContent = '';
+      var newName = normalize(renameInput.value).slice(0, MAX_NAME_LEN);
+      if (!newName || newName === profilesMeta.active) return;
+      if (profilesMeta.profiles.indexOf(newName) >= 0) {
+        msg.textContent = 'Diesen Namen gibt es schon.';
+        return;
+      }
+      renameActiveProfile(newName);
+    });
+    renameInput.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); renameBtn.click(); }
+    });
+    var delBtn = document.getElementById('del-profile');
+    delBtn.addEventListener('click', function () {
+      if (delBtn.getAttribute('data-armed')) {
+        deleteActiveProfile();
+      } else {
+        delBtn.setAttribute('data-armed', '1');
+        delBtn.textContent = 'Wirklich «' + profilesMeta.active + '» löschen?';
+      }
+    });
     document.getElementById('export').addEventListener('click', function () {
       var blob = new Blob([JSON.stringify(store, null, 2)], { type: 'application/json' });
       var a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'fehlerwoerter-fortschritt.json';
+      a.download = 'fehlerwoerter-' +
+        profilesMeta.active.replace(/[^\wäöüÄÖÜéèà-]+/g, '-') + '.json';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -713,6 +780,9 @@
     document.getElementById('import').addEventListener('change', function (ev) {
       var file = ev.target.files && ev.target.files[0];
       if (!file) return;
+      // Das Ziel jetzt festhalten: Wechselt jemand das Profil, während die
+      // Datei noch lädt, darf der Import nicht im falschen Profil landen.
+      var target = profilesMeta.active;
       var reader = new FileReader();
       reader.onload = function () {
         try {
@@ -720,7 +790,12 @@
           if (!data || typeof data !== 'object' || (!data.words && !data.pairs)) {
             throw new Error('ungültig');
           }
-          store = { words: data.words || {}, pairs: data.pairs || {} };
+          var clean = { words: data.words || {}, pairs: data.pairs || {} };
+          if (profilesMeta.active !== target) {
+            try { localStorage.setItem(dataKey(target), JSON.stringify(clean)); } catch (e2) {}
+            return;
+          }
+          store = clean;
           save();
           showStats();
         } catch (e) {
@@ -730,12 +805,137 @@
       reader.readAsText(file);
     });
     document.getElementById('reset').addEventListener('click', function () {
-      if (confirm('Wirklich den ganzen Fortschritt löschen?')) {
+      if (confirm('Wirklich den ganzen Fortschritt von «' + profilesMeta.active + '» löschen?')) {
         store = { words: {}, pairs: {} };
         save();
         showStats();
       }
     });
+  }
+
+  // ---------- Profilleiste ----------
+
+  function renderProfileBar(adding) {
+    var bar = document.getElementById('profile-bar');
+    var html = '<span class="profile-icon" aria-hidden="true">👤</span>';
+    profilesMeta.profiles.forEach(function (name) {
+      var active = name === profilesMeta.active;
+      html += '<button type="button" class="profile-chip' + (active ? ' active' : '') +
+        '" data-profile="' + esc(name) + '"' + (active ? ' aria-current="true"' : '') + '>' +
+        esc(name) + '</button>';
+    });
+    html += adding
+      ? '<input id="new-profile" class="profile-add-input" maxlength="' + MAX_NAME_LEN + '" placeholder="Name …" aria-label="Name des neuen Profils">'
+      : '<button type="button" class="profile-chip add" id="add-profile" aria-label="Neues Profil hinzufügen">+</button>';
+    bar.innerHTML = html;
+    var chips = bar.querySelectorAll('.profile-chip[data-profile]');
+    for (var i = 0; i < chips.length; i++) {
+      chips[i].addEventListener('click', function (ev) {
+        switchProfile(ev.currentTarget.getAttribute('data-profile'));
+      });
+    }
+    if (adding) {
+      var input = document.getElementById('new-profile');
+      var committed = false;
+      var commit = function () {
+        if (committed) return;
+        committed = true;
+        addProfile(input.value);
+      };
+      input.focus();
+      input.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); commit(); }
+        else if (ev.key === 'Escape') {
+          committed = true;
+          renderProfileBar(false);
+          refocusProfileBar('#add-profile');
+        }
+      });
+      // Einen Tick warten: So läuft ein Klick, der das Feld verlassen hat
+      // (z. B. auf einen Profil-Chip), zuerst auf dem alten DOM durch und
+      // geht nicht verloren; hat er die Leiste neu gezeichnet, entfällt
+      // das Übernehmen.
+      input.addEventListener('blur', function () {
+        setTimeout(function () { if (input.isConnected) commit(); }, 0);
+      });
+    } else {
+      document.getElementById('add-profile').addEventListener('click', function () {
+        renderProfileBar(true);
+      });
+    }
+  }
+
+  // Fokus nach einem Neuaufbau der Leiste zurückgeben – aber nur, wenn er
+  // gerade verloren ging (nicht stehlen, wenn ein Klick woanders hinging).
+  function refocusProfileBar(selector) {
+    var el = document.querySelector(selector);
+    if (el && (document.activeElement === document.body || document.activeElement === null)) {
+      el.focus();
+    }
+  }
+
+  function addProfile(rawName) {
+    var name = normalize(rawName).slice(0, MAX_NAME_LEN);
+    if (!name) {
+      renderProfileBar(false);
+      refocusProfileBar('#add-profile');
+      return;
+    }
+    if (profilesMeta.profiles.indexOf(name) >= 0) { switchProfile(name); return; }
+    profilesMeta.profiles.push(name);
+    saveProfilesMeta();
+    switchProfile(name, true);
+  }
+
+  function switchProfile(name, force) {
+    if (profilesMeta.profiles.indexOf(name) < 0) return;
+    if (name === profilesMeta.active && !force) { renderProfileBar(false); return; }
+    // Gleiche Absicherung wie bei den Navigationsknöpfen: eine laufende
+    // Runde nicht durch einen versehentlichen Tipp verwerfen.
+    if (session && session.queue.length &&
+        !confirm('Übung abbrechen? Dein Fortschritt bleibt gespeichert.')) {
+      renderProfileBar(false);
+      return;
+    }
+    profilesMeta.active = name;
+    saveProfilesMeta();
+    store = loadStore();
+    renderProfileBar(false);
+    showHome();
+    refocusProfileBar('#profile-bar .profile-chip.active');
+  }
+
+  function renameActiveProfile(newName) {
+    var old = profilesMeta.active;
+    // Zuerst die Daten kopieren, erst danach den Namen umstellen – sonst
+    // zeigt das Profil bei einem Speicherfehler ins Leere.
+    try {
+      var raw = localStorage.getItem(dataKey(old));
+      if (raw !== null) localStorage.setItem(dataKey(newName), raw);
+    } catch (e) {
+      var msg = document.getElementById('profile-msg');
+      if (msg) msg.textContent = 'Umbenennen fehlgeschlagen – Speicher voll?';
+      return;
+    }
+    var idx = profilesMeta.profiles.indexOf(old);
+    profilesMeta.profiles[idx] = newName;
+    profilesMeta.active = newName;
+    saveProfilesMeta();
+    try { localStorage.removeItem(dataKey(old)); } catch (e) {}
+    renderProfileBar(false);
+    showStats();
+  }
+
+  function deleteActiveProfile() {
+    var old = profilesMeta.active;
+    try { localStorage.removeItem(dataKey(old)); } catch (e) {}
+    profilesMeta.profiles = profilesMeta.profiles.filter(function (n) { return n !== old; });
+    if (!profilesMeta.profiles.length) profilesMeta.profiles = ['Profil 1'];
+    profilesMeta.active = profilesMeta.profiles[0];
+    saveProfilesMeta();
+    store = loadStore();
+    renderProfileBar(false);
+    showStats();
   }
 
   // ---------- Navigation ----------
@@ -753,5 +953,6 @@
     });
   }
 
+  renderProfileBar(false);
   showHome();
 })();

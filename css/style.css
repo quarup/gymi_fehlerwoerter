@@ -61,15 +61,69 @@ body {
 }
 
 .topbar {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 16px 16px 4px;
+}
+
+.topbar-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 16px 16px 4px;
 }
+
+/* Profilleiste: immer sichtbar, Wechsel mit einem Klick. */
+.profile-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.profile-icon { color: var(--ink-2); }
+.profile-chip {
+  font: inherit;
+  font-size: 0.9rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-2);
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.profile-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+.profile-chip.add {
+  min-width: 34px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.profile-add-input {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--ink);
+  width: 110px;
+}
+.profile-rename {
+  font: inherit;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  width: 150px;
+}
+.profile-msg { color: var(--bad); font-size: 0.9rem; }
 
 .brand { font-weight: 700; font-size: 1.15rem; }
 
@@ -282,6 +336,13 @@ button { font: inherit; cursor: pointer; }
 .typed {
   text-decoration: line-through;
   color: var(--ink-2);
+}
+
+/* Englische Übersetzung unter dem richtigen Wort (Hilfe für Nicht-Muttersprachler). */
+.translation {
+  color: var(--ink-2);
+  font-size: 0.95rem;
+  margin: 2px 0 8px;
 }
 
 .box-move {
