@@ -85,7 +85,7 @@ var WORDS = [
   { w: "genügend", s: "Für den Ausflug haben wir genügend Wasser dabei." },
   { w: "gerade", s: "Mama telefoniert gerade mit der Grossmutter." },
   { w: "Gerät", s: "Dieses Gerät misst die Temperatur sehr genau." },
-  { w: "gesamt", s: "Beim Turnier liegt Lara gesamt auf dem zweiten Platz." },
+  { w: "gesamt", s: "Das Schulfest war gesamt gesehen ein grosser Erfolg." },
   { w: "Geschäft", s: "Im Geschäft an der Ecke kaufen wir frisches Brot." },
   { w: "gesund", s: "Viel Obst und Gemüse ist sehr gesund." },
   { w: "Gewissen", s: "Nach der Lüge hatte Tim ein schlechtes Gewissen." },

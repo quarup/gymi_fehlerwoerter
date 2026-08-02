@@ -38,9 +38,11 @@
   var view = document.getElementById('view');
   var session = null;
   var autoTimer = null;
+  var flashTimer = null;
 
   function clearAutoTimer() {
     if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+    if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
   }
 
   function esc(s) {
@@ -98,9 +100,17 @@
     var s = 0;
     while (s < expected.length - p && s < typed.length - p &&
            expected[expected.length - 1 - s] === typed[typed.length - 1 - s]) s++;
-    var head = esc(expected.slice(0, p));
-    var mid = esc(expected.slice(p, expected.length - s));
-    var tail = esc(expected.slice(expected.length - s));
+    var midStart = p;
+    var midEnd = expected.length - s;
+    // Bei reinen Einfüge-Fehlern (z. B. «nähmlich» statt «nämlich») wäre die
+    // Markierung sonst leer – dann das Zeichen an der Einfügestelle markieren.
+    if (midStart >= midEnd && expected !== typed && expected.length) {
+      midStart = Math.min(p, expected.length - 1);
+      midEnd = midStart + 1;
+    }
+    var head = esc(expected.slice(0, midStart));
+    var mid = esc(expected.slice(midStart, midEnd));
+    var tail = esc(expected.slice(midEnd));
     return head + (mid ? '<mark>' + mid + '</mark>' : '') + tail;
   }
 
@@ -111,20 +121,28 @@
     init: function () {
       if (!('speechSynthesis' in window)) return;
       var self = this;
-      var pick = function () {
-        var vs = window.speechSynthesis.getVoices();
-        if (!vs.length) return;
-        self.voice =
-          vs.filter(function (v) { return v.lang === 'de-CH'; })[0] ||
-          vs.filter(function (v) { return (v.lang || '').indexOf('de') === 0; })[0] ||
-          null;
-      };
-      pick();
-      window.speechSynthesis.onvoiceschanged = pick;
+      this.pickVoice();
+      window.speechSynthesis.onvoiceschanged = function () { self.pickVoice(); };
+    },
+    // Deutsche Stimme wählen: de-CH vor de-DE vor irgendeiner deutschen Stimme.
+    pickVoice: function () {
+      var vs = window.speechSynthesis.getVoices();
+      if (!vs.length) return;
+      var de = vs.filter(function (v) {
+        return (v.lang || '').toLowerCase().replace('_', '-').indexOf('de') === 0;
+      });
+      this.voice =
+        de.filter(function (v) { return v.lang.replace('_', '-') === 'de-CH'; })[0] ||
+        de.filter(function (v) { return v.lang.replace('_', '-') === 'de-DE'; })[0] ||
+        de[0] || null;
     },
     available: function () { return 'speechSynthesis' in window; },
     speak: function (text, rate) {
       if (!this.available()) return;
+      // Browser laden die Stimmenliste oft erst nach dem Start – deshalb
+      // notfalls hier nochmals wählen, sonst spricht die Standardstimme
+      // (z. B. Englisch) den deutschen Text.
+      if (!this.voice) this.pickVoice();
       window.speechSynthesis.cancel();
       var u = new SpeechSynthesisUtterance(text);
       if (this.voice) u.voice = this.voice;
@@ -138,8 +156,11 @@
   };
   tts.init();
 
+  // Diktat: Wort nennen, dann der ganze Satz (er enthält das Wort und füllt
+  // damit die Lücke). Keine Wiederholung am Schluss – das klang doppelt,
+  // wenn das Zielwort am Satzende steht.
   function speakCard(item) {
-    tts.speak(item.w + '. ' + item.s + ' ' + item.w + '.');
+    tts.speak(item.w + '. ' + item.s);
   }
 
   // ---------- Startseite ----------
@@ -254,7 +275,7 @@
   function sessionTopHtml() {
     var pct = Math.round((session.done / (session.done + session.queue.length)) * 100);
     return '<div class="session-top">' +
-      '<button type="button" class="link" id="quit">✕</button>' +
+      '<button type="button" class="link" id="quit" aria-label="Übung beenden">✕</button>' +
       '<div class="bar"><div class="bar-fill" style="width:' + pct + '%"></div></div>' +
       '<span class="meta">' + session.done + ' fertig · ' + session.queue.length + ' übrig</span>' +
       '</div>';
@@ -276,8 +297,10 @@
       '<p class="cloze" lang="de">' + clozeHtml(item.s, item.w) + '</p>' +
       '<div class="audio-row">' +
       (tts.available()
-        ? '<button type="button" class="ghost" id="speak">🔊 Nochmals vorlesen</button>'
-        : '<button type="button" class="ghost" id="flash">👀 Wort kurz zeigen</button>') +
+        ? '<button type="button" class="ghost" id="speak-word">🔊 Wort</button> ' +
+          '<button type="button" class="ghost" id="speak-sentence">🔊 Ganzer Satz</button> '
+        : '') +
+      '<button type="button" class="ghost" id="flash">👀 Wort kurz zeigen</button>' +
       '</div>' +
       '<div id="flash-word" class="flash-word" hidden></div>' +
       '<form id="answer-form" autocomplete="off">' +
@@ -287,11 +310,19 @@
       '<div id="feedback"></div>' +
       '</section>';
     wireQuit();
+    // Der Zeig-Knopf ist immer da: auf Geräten, wo speechSynthesis zwar
+    // existiert, aber stumm bleibt (keine Stimme installiert), wäre das Wort
+    // sonst nie zu erfahren.
+    document.getElementById('flash').addEventListener('click', function () { flashWord(item.w); });
     if (tts.available()) {
-      document.getElementById('speak').addEventListener('click', function () { speakCard(item); });
+      document.getElementById('speak-word').addEventListener('click', function () {
+        tts.speak(item.w + '.');
+      });
+      document.getElementById('speak-sentence').addEventListener('click', function () {
+        speakCard(item);
+      });
       speakCard(item);
     } else {
-      document.getElementById('flash').addEventListener('click', function () { flashWord(item.w); });
       flashWord(item.w);
     }
     var form = document.getElementById('answer-form');
@@ -305,11 +336,12 @@
   function flashWord(word) {
     var el = document.getElementById('flash-word');
     if (!el) return;
+    if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
     el.textContent = word;
     el.hidden = false;
-    setTimeout(function () {
-      var e2 = document.getElementById('flash-word');
-      if (e2) e2.hidden = true;
+    flashTimer = setTimeout(function () {
+      flashTimer = null;
+      el.hidden = true;
     }, Math.max(1400, word.length * 170));
   }
 
@@ -359,6 +391,7 @@
       boxInfo + '<br>' +
       '<button type="button" class="primary" id="next">Weiter</button>';
     document.getElementById('next').addEventListener('click', nextCard);
+    document.getElementById('next').focus();
     autoTimer = setTimeout(nextCard, 1600);
   }
 
@@ -383,6 +416,7 @@
     document.getElementById('memorized').addEventListener('click', function () {
       showRetype(item);
     });
+    document.getElementById('memorized').focus();
   }
 
   // Nachschreiben aus dem Kopf: Lösung wird versteckt (Karte «umgedreht»),
@@ -416,6 +450,7 @@
         document.getElementById('memorized').addEventListener('click', function () {
           showRetype(item);
         });
+        document.getElementById('memorized').focus();
       }
     });
   }
@@ -507,6 +542,7 @@
         });
       })(btns[i], i);
     }
+    if (btns.length) btns[0].focus();
   }
 
   function onPairAnswer(pair, item, chosen) {
@@ -535,6 +571,7 @@
         '<p class="cloze" lang="de">' + pairFilledHtml(item.text, item.answer) + '</p>' +
         '<button type="button" class="primary" id="next">Weiter</button>';
       document.getElementById('next').addEventListener('click', nextCard);
+      document.getElementById('next').focus();
       autoTimer = setTimeout(nextCard, 1600);
     } else {
       fb.className = 'feedback no';
@@ -545,6 +582,7 @@
         '<p class="meta">Das Paar kommt gleich nochmals.</p>' +
         '<button type="button" class="primary" id="next">Weiter</button>';
       document.getElementById('next').addEventListener('click', nextCard);
+      document.getElementById('next').focus();
     }
   }
 
@@ -631,7 +669,9 @@
             return '<tr><td lang="de">' + esc(x.w) + '</td><td>' + x.st.wrong + '</td><td>' + x.st.box + '</td></tr>';
           }).join('') +
           '</tbody></table>' +
-          '<button type="button" class="primary" id="train-hardest">Diese Wörter jetzt üben</button>'
+          (hardest.some(function (x) { return x.st.box < Leitner.MAX_BOX; })
+            ? '<button type="button" class="primary" id="train-hardest">Diese Wörter jetzt üben</button>'
+            : '<p class="meta">Alle diese Wörter sind inzwischen in Fach 5 – stark!</p>')
         : '<p class="meta">Noch keine Fehler aufgezeichnet – übe zuerst ein paar Runden Diktat.</p>') +
       '</section>' +
       '<section class="card">' +
@@ -648,7 +688,7 @@
       '<h2>Daten</h2>' +
       '<div class="controls">' +
       '<button type="button" class="ghost" id="export">Fortschritt als Datei sichern</button>' +
-      '<label class="ghost file-label">Fortschritt laden<input type="file" id="import" accept=".json,application/json" hidden></label>' +
+      '<label class="ghost file-label">Fortschritt laden<input type="file" id="import" accept=".json,application/json"></label>' +
       '<button type="button" class="danger" id="reset">Alles zurücksetzen</button>' +
       '</div>' +
       '<p class="meta">Der Fortschritt wird nur in diesem Browser gespeichert.</p>' +

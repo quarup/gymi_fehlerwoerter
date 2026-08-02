@@ -39,7 +39,9 @@
     if (onlyMistakes) {
       seen = seen.filter(function (x) { return x.st.wrong > 0 && x.st.box < MAX_BOX; });
     }
-    var due = seen.filter(function (x) { return isDue(x.st, now); });
+    // Ein gezieltes Fehlerwörter-Training ignoriert die Fälligkeit – wer seine
+    // Fehler üben will, soll nicht auf das Fälligkeitsdatum warten müssen.
+    var due = seen.filter(function (x) { return onlyMistakes || isDue(x.st, now); });
     due.sort(function (a, b) { return (a.st.box - b.st.box) || (b.st.wrong - a.st.wrong); });
     var chosen = due.slice(0, size).map(function (x) { return x.id; });
     if (!onlyMistakes && chosen.length < size) {

@@ -36,6 +36,11 @@ assert.deepStrictEqual(sess, ['b', 'a', 'd']);
 sess = L.buildSession(ids, states, { size: 10, now: 1, onlyMistakes: true });
 assert.deepStrictEqual(sess, ['b']);
 
+// Fehlerwörter-Training ignoriert die Fälligkeit
+const notDue = { a: { box: 2, right: 1, wrong: 2, due: 99e12, seen: true } };
+sess = L.buildSession(['a', 'b'], notDue, { size: 5, now: 1, onlyMistakes: true });
+assert.deepStrictEqual(sess, ['a']);
+
 sess = L.buildSession(ids, {}, { size: 2, now: 1, onlyMistakes: false });
 assert.deepStrictEqual(sess, ['a', 'b']); // alles neu → in Listenreihenfolge
 
